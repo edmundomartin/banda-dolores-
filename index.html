@@ -486,6 +486,7 @@ body.summer .event-time-tab.active{background:rgba(211,170,74,.18)}
         <div class="field"><label>Correo electrónico</label><input id="loginEmail" type="email" autocomplete="email" required></div>
         <div class="field"><label>Contraseña</label><input id="loginPassword" type="password" autocomplete="current-password" minlength="6" required></div>
         <button class="btn primary" style="width:100%" type="submit">Entrar</button>
+        <button id="forgotPasswordBtn" class="btn ghost" style="width:100%;margin-top:8px" type="button">Olvidé mi contraseña</button>
       </form>
       <form id="registerForm" class="hidden">
         <div class="field"><label>Nombre y apellidos</label><input id="registerName" required maxlength="100"></div>
@@ -619,8 +620,8 @@ body.summer .event-time-tab.active{background:rgba(211,170,74,.18)}
       <div id="myProfileCard" class="card"></div>
       <div class="section-title"><h2>Insignias</h2><span class="pill">Beta</span></div><div id="badges" class="badge-grid"></div>
       <div class="admin-only"><div class="section-title"><h2>Dirección</h2></div><div class="card"><h3>Permisos</h3><p class="muted">Los administradores pueden gestionar eventos, asistencia, grupos, temporadas y marchas. Solo el Administrador Principal puede nombrar o retirar administradores.</p><div class="actions"><button class="btn small" id="seasonsBtn">Gestionar temporadas</button></div></div></div>
-      <div class="danger-zone card"><h3>Cuenta</h3><button id="logoutBtn" class="btn ghost">Cerrar sesión</button></div>
-      <div class="version">v1.5.25 · Votos completos · Inicio estable</div>
+      <div class="danger-zone card"><h3>Cuenta</h3><button id="changePasswordBtn" class="btn ghost" type="button">Cambiar contraseña</button> <button id="logoutBtn" class="btn ghost">Cerrar sesión</button></div>
+      <div class="version">v1.5.26 · Contraseñas</div>
     </div></section>
 
     <nav class="tabs" aria-label="Navegación principal"><button class="tab active" data-target="inicio"><span>⌂</span><span>Inicio</span></button><button class="tab" data-target="musicos"><span>♬</span><span>Músicos</span></button><button class="tab" data-target="eventos"><span>◫</span><span>Eventos</span></button><button class="tab" data-target="marchas"><span>♫</span><span>Marchas</span></button><button class="tab admin-tab" data-target="direccion"><span>⚙</span><span>Dirección</span></button><button class="tab" data-target="perfil"><span>●</span><span>Perfil</span></button></nav>
@@ -715,6 +716,21 @@ body.summer .event-time-tab.active{background:rgba(211,170,74,.18)}
   </div></div>
 
 
+  <div class="modal" id="passwordModal"><div class="sheet">
+    <div class="row between"><h2 id="passwordTitle">Contraseña</h2><button id="passwordClose" type="button" class="btn ghost" data-close="passwordModal">Cerrar</button></div>
+    <form id="forgotPasswordForm" class="hidden">
+      <div class="field"><label for="recoveryEmail">Correo de tu cuenta</label><input id="recoveryEmail" type="email" autocomplete="email" required></div>
+      <button class="btn primary" type="submit">Solicitar enlace</button>
+    </form>
+    <form id="newPasswordForm" class="hidden">
+      <div class="field"><label for="newPassword">Nueva contraseña (mín. 8 caracteres)</label><input id="newPassword" type="password" minlength="8" autocomplete="new-password" required></div>
+      <div class="field"><label for="confirmPassword">Repite la contraseña</label><input id="confirmPassword" type="password" minlength="8" autocomplete="new-password" required></div>
+      <div id="passwordNonceBox" class="hidden"><div class="field"><label for="passwordNonce">Código recibido por correo</label><input id="passwordNonce" type="text" autocomplete="one-time-code" inputmode="numeric"></div><button id="passwordNonceSend" class="btn ghost" type="button">Enviar código</button></div>
+      <button class="btn primary" type="submit">Guardar contraseña</button>
+    </form>
+    <p id="passwordFeedback" role="status" aria-live="polite"></p>
+  </div></div>
+
   <div class="modal" id="memberAdminModal"><div class="sheet">
     <div class="row between"><h2>Editar músico</h2><button class="btn ghost" data-close="memberAdminModal">Cerrar</button></div>
     <form id="memberAdminForm">
@@ -726,6 +742,8 @@ body.summer .event-time-tab.active{background:rgba(211,170,74,.18)}
       </div>
       <button class="btn primary" type="submit">Guardar cambios</button>
     </form>
+    <button id="adminRecoveryBtn" class="btn ghost hidden" style="margin-top:10px" type="button">Enviar enlace de recuperación</button>
+
   </div></div>
 
 
@@ -806,7 +824,7 @@ body.summer .event-time-tab.active{background:rgba(211,170,74,.18)}
     const SUPABASE_KEY='sb_publishable_4F03BfJ58jAgnxJL5FDd3w_uWSOBaSf';
     const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     const INSTRUMENTS=['Trompeta','Corneta','Trombón','Bombardino','Tambor','Caja','Bombo','Platillos','Bandera','Auxiliar','Hermana Mayor','Utillero','Otro'];
-    const BUILD_ID='2026-12-17-v1.5.25-inicio-estable';
+    const BUILD_ID='2026-12-17-v1.5.26-contrasenas';
     const VOICES=['1ª voz','2ª voz','3ª voz','Única / no aplica'];
     const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
     let session=null,me=null,members=[],events=[],myResponses={},allResponses=[],eventInvitees={},eventExclusions={},marches=[],marchFiles={},marchAccess={},marchVideos={},marchVideoAccess={},badges=[],myBadges=[],allUserBadges=[],featuredBadges={},seasons=[],activeSeason=null,commitmentLevels={},attendanceRanking={},adminAttendanceStats={},inventoryItems=[],lineupBoards=[],currentLineupBoard=null,currentLineup=[];
@@ -910,7 +928,7 @@ body.summer .event-time-tab.active{background:rgba(211,170,74,.18)}
     function eventCard(e,home=false){const r=myResponses[e.id];const selected=x=>r===x?' selected':'';const req=e.required_percentage!=null?`<span class="pill">mín. ${e.required_percentage}%</span>`:'';const cover=e.cover_path?eventCoverUrl(e.cover_path):null;const highlighted=e.event_type!=='ensayo';const eventLabel=highlighted?eventTypeLabel(e.event_type).toUpperCase():'';const calendar=r==='voy'?`<button class="calendar-action" data-calendar-event="${e.id}">📅 Añadir al calendario</button>`:'';const voteActions=`<div class="actions"><button class="btn ghost choice${selected('voy')}" data-vote="voy" data-id="${e.id}">Voy</button><button class="btn ghost choice${selected('no_voy')}" data-vote="no_voy" data-id="${e.id}">No voy</button><button class="btn ghost choice${selected('duda')}" data-vote="duda" data-id="${e.id}">En duda</button></div>${calendar}`;const adminActions=isAdmin()&&!home?`<div class="actions"><button class="btn small ghost" data-edit-event="${e.id}">Editar evento</button><button class="btn small ghost" data-responses="${e.id}">Ver respuestas</button><button class="btn small ghost" data-add-invitees="${e.id}">Añadir invitados</button><button class="btn small ghost" data-attendance="${e.id}">Pasar lista</button><button class="btn small ghost" data-event-report="${e.id}">Informe</button><button class="btn small ghost" data-cover-event="${e.id}">Portada</button><button class="btn small danger" data-delete-event="${e.id}">Borrar</button></div>`:'';return `<div class="card event${highlighted?' event-destacado':''}${cover?' has-cover':''}${home?' home-event-click':''}" ${highlighted?`data-event-label="${esc(eventLabel)}"`:''} ${cover?`style="background-image:url('${esc(cover)}')"`:''} ${home?`data-home-event="${e.id}" role="button" tabindex="0"`:(isAdmin()?`data-full-event="${e.id}" role="button" tabindex="0"`:'')}><div class="row between"><div class="grow"><div class="name">${esc(e.title)}</div><div class="sub">${fmtDateTime(e.event_date)} · ${eventTypeLabel(e.event_type)} · ${inviteLabel(e)}</div></div>${req}</div>${e.description?`<div class="sub" style="margin-top:8px">${esc(e.description)}</div>`:''}<div style="margin-top:10px"><span class="status ${r==='voy'?'ok':r==='no_voy'?'bad':r==='duda'?'warn':'info'}">${responseLabel(r)}</span></div>${home?'':voteActions+adminActions}</div>`}
     function memberCard(m,position){const manage=isAdmin()?`<button class="btn small ghost" data-manage-member="${m.id}">Gestionar</button>`:'';const badge=m.role==='owner'?'<span class="pill owner">Principal</span>':m.role==='admin'?'<span class="pill admin">Admin</span>':'';const teacher=m.is_teacher?'<span class="teacher-badge">Profesor</span>':'';const resp=m.responsibility?`<span class="responsibility-badge">${esc(m.responsibility)}</span>`:'';const featured=featuredBadgeForUser(m.id);const featuredChip=featured?`<span class="featured-badge" title="${esc(featured.name)}"><span class="featured-icon">${esc(featured.icon||'🏅')}</span><span class="featured-name">${esc(featured.name)}</span></span>`:'';const level=commitmentLevels[m.id]||'Sin datos';const stat=adminAttendanceStats[m.id];const exact=isAdmin()&&stat?`<div class="attendance-admin-stat">${stat.pct==null?'Sin datos':stat.pct+'%'} · ${stat.present}/${stat.total} ensayos</div>`:'';const rankClass=position===1?' top1':position===2?' top2':position===3?' top3':'';return `<div class="person" data-view-member="${m.id}" role="button" tabindex="0"><span class="attendance-rank${rankClass}">${position}º</span>${avatar(m)}<div class="grow"><div class="name">${esc(m.full_name||'Sin nombre')}</div><div class="sub">${esc(m.instrument||'Sin instrumento')} · ${esc(m.voice||'Sin voz')}</div><div class="commitment ${commitmentClass(level)}">Compromiso: ${esc(level)}</div>${exact}</div><div class="row wrap">${featuredChip}${resp}${teacher}${badge}${manage}</div></div>`}
     async function myAttendancePercent(){const stat=adminAttendanceStats[me.id];if(stat&&isAdmin())return stat.pct;const {data,error}=await sb.from('attendance_records').select('present,events!inner(event_type,counts_for_percentage,season_id)').eq('user_id',me.id);if(error)throw error;const rows=(data||[]).filter(x=>x.events?.event_type==='ensayo'&&x.events?.counts_for_percentage&&(!activeSeason||x.events?.season_id===activeSeason.id));if(!rows.length)return null;return Math.round(rows.filter(x=>x.present===true).length/rows.length*100)}
-    function openAdminMemberEditor(id){if(!isAdmin())return;const m=members.find(x=>x.id===id);if(!m)return;$('#memberAdminId').value=m.id;$('#memberAdminName').value=m.full_name||'';$('#memberAdminInstrument').innerHTML=INSTRUMENTS.map(x=>`<option>${esc(x)}</option>`).join('');$('#memberAdminInstrument').value=m.instrument||INSTRUMENTS[0];$('#memberAdminVoice').value=m.voice||'';openModal('memberAdminModal')}
+    function openAdminMemberEditor(id){if(!isAdmin())return;const m=members.find(x=>x.id===id);if(!m)return;$('#memberAdminId').value=m.id;$('#adminRecoveryBtn').classList.toggle('hidden',!isOwner()||['owner','admin'].includes(m.role)||m.id===me.id);$('#memberAdminName').value=m.full_name||'';$('#memberAdminInstrument').innerHTML=INSTRUMENTS.map(x=>`<option>${esc(x)}</option>`).join('');$('#memberAdminInstrument').value=m.instrument||INSTRUMENTS[0];$('#memberAdminVoice').value=m.voice||'';openModal('memberAdminModal')}
     function openEventFromHome(eventId){const e=events.find(x=>x.id===eventId);if(!e)return;const r=myResponses[e.id];const selected=x=>r===x?' selected':'';const req=e.required_percentage!=null?`<span class="pill">mín. ${e.required_percentage}%</span>`:'';const cover=e.cover_path?eventCoverUrl(e.cover_path):null;const highlighted=e.event_type!=='ensayo';const label=highlighted?eventTypeLabel(e.event_type).toUpperCase():'';const calendar=r==='voy'?`<button class="calendar-action" data-detail-calendar="${e.id}">📅 Añadir al calendario</button>`:'';let adminResponses='';if(isAdmin())adminResponses=`<div id="homeAdminResponses">${adminResponseFilterHtml(eventId,'todos')}</div>`;$('#homeEventDetailTitle').textContent=isAdmin()?'Respuestas · '+e.title:e.title;$('#homeEventDetailBody').innerHTML=`<div class="card event${highlighted?' event-destacado':''}${cover?' has-cover':''}" ${highlighted?`data-event-label="${esc(label)}"`:''} ${cover?`style="background-image:url('${esc(cover)}')"`:''}><div class="row between"><div class="grow"><div class="name">${esc(e.title)}</div><div class="sub">${fmtDateTime(e.event_date)} · ${eventTypeLabel(e.event_type)} · ${inviteLabel(e)}</div></div>${req}</div>${e.description?`<div class="sub" style="margin-top:8px">${esc(e.description)}</div>`:''}<div style="margin-top:10px"><span class="status ${r==='voy'?'ok':r==='no_voy'?'bad':r==='duda'?'warn':'info'}">${responseLabel(r)}</span></div><div class="actions"><button class="btn ghost choice${selected('voy')}" data-detail-vote="voy" data-id="${e.id}">Voy</button><button class="btn ghost choice${selected('no_voy')}" data-detail-vote="no_voy" data-id="${e.id}">No voy</button><button class="btn ghost choice${selected('duda')}" data-detail-vote="duda" data-id="${e.id}">En duda</button></div>${calendar}</div>${adminResponses}`;$$('[data-detail-vote]').forEach(b=>b.addEventListener('click',async ev=>{ev.stopPropagation();await vote(b.dataset.id,b.dataset.detailVote);openEventFromHome(eventId)}));$$('[data-detail-calendar]').forEach(b=>b.addEventListener('click',ev=>{ev.stopPropagation();downloadCalendarEvent(b.dataset.detailCalendar)}));if(isAdmin())bindResponseFilter('#homeAdminResponses',eventId);openModal('homeEventDetailModal')}
     function openInventory(id=null){if(!isAdmin())return;const item=inventoryItems.find(x=>x.id===id);$('#inventoryId').value=item?.id||'';$('#inventoryType').innerHTML=INSTRUMENTS.map(x=>`<option>${esc(x)}</option>`).join('');$('#inventoryAssigned').innerHTML='<option value="">Sin asignar</option>'+members.map(m=>`<option value="${m.id}">${esc(m.full_name)}</option>`).join('');$('#inventoryType').value=item?.instrument_type||INSTRUMENTS[0];$('#inventoryCode').value=item?.internal_code||'';$('#inventoryModel').value=item?.brand_model||'';$('#inventorySerial').value=item?.serial_number||'';$('#inventoryCondition').value=item?.condition||'Bueno';$('#inventoryAssigned').value=item?.assigned_to||'';$('#inventoryNotes').value=item?.notes||'';openModal('inventoryModal')}
     async function openMarchDetail(id){const m=marches.find(x=>x.id===id);if(!m)return;const fs=marchFiles[id]||[],videos=marchVideos[id]||[];$('#marchDetailTitle').textContent=m.title;let html=`${m.notes?`<div class="note">${esc(m.notes)}</div>`:''}${isAdmin()?`<div class="note" style="border:1px solid var(--gold);margin-bottom:12px"><strong>Dirección:</strong> desde aquí puedes añadir partituras y enlaces de vídeo/audio, cada uno con sus propios accesos.</div>`:''}<div class="section-title"><h2>🎬 Vídeos y audios</h2>${isAdmin()?`<button class="btn primary" data-add-march-video="${id}">+ Añadir enlace</button>`:''}</div><div class="list">${videos.length?videos.map(v=>`<div class="file row between"><div class="grow"><div class="name">${marchVideoTypeLabel(v.media_type)} · ${esc(v.title)}</div><div class="sub">Enlace externo</div></div><div class="actions" style="margin:0"><button class="btn small primary" data-open-march-video="${v.id}">Escuchar</button>${isAdmin()?`<button class="btn small ghost" data-edit-march-video="${v.id}">Accesos</button><button class="btn small danger" data-delete-march-video="${v.id}">Borrar</button>`:''}</div></div>`).join(''):'<div class="muted">Aún no hay vídeos ni audios.</div>'}</div><div class="section-title"><h2>Partituras PDF</h2>${isAdmin()?`<button class="btn primary" data-detail-upload="${id}">+ Añadir PDF</button>`:''}</div><div class="list">${fs.length?fs.map(f=>`<div class="file row between"><div class="grow"><div class="name">${esc(f.instrument||'General')} · ${esc(f.voice||'')}</div><div class="sub">${esc(f.file_name)}</div></div><div class="actions" style="margin:0"><button class="btn small ghost" data-detail-open="${encodeURIComponent(f.storage_path)}">Abrir</button>${isAdmin()?`<button class="btn small danger" data-delete-pdf="${f.id}">Borrar</button>`:''}</div></div>`).join(''):'<div class="muted">Aún no hay partituras.</div>'}</div>`;if(isAdmin()){const allowed=new Set(marchAccess[id]||[]);html+=`<div class="section-title"><h2>Acceso general a la marcha</h2></div><div class="note">Marca quién puede ver esta marcha y sus PDFs. Los vídeos/audios además tienen su propio permiso individual. Los administradores siempre tienen acceso.</div><div class="access-grid" style="margin-top:10px">${members.filter(x=>!['owner','admin'].includes(x.role)).map(x=>`<label class="access-check"><input type="checkbox" data-march-user="${x.id}" ${allowed.has(x.id)?'checked':''}><div class="grow"><div class="name">${esc(x.full_name)}</div><div class="sub">${esc(x.instrument||'')} · ${groupLabel(x.group_status)}</div></div></label>`).join('')||'<div class="muted">No hay músicos normales todavía.</div>'}</div><div class="actions"><button class="btn primary" data-save-access="${id}">Guardar accesos</button><button class="btn danger" data-delete-march="${id}">Eliminar marcha completa</button></div>`}$('#marchDetailBody').innerHTML=html;$$('[data-open-march-video]').forEach(b=>b.addEventListener('click',()=>{const v=videos.find(x=>x.id===b.dataset.openMarchVideo);if(v)openMarchVideo(v.video_url)}));const addVideo=$('[data-add-march-video]');if(addVideo)addVideo.addEventListener('click',()=>openMarchVideoEditor(id));$$('[data-edit-march-video]').forEach(b=>b.addEventListener('click',()=>openMarchVideoEditor(id,b.dataset.editMarchVideo)));$$('[data-delete-march-video]').forEach(b=>b.addEventListener('click',()=>deleteMarchVideo(id,b.dataset.deleteMarchVideo)));$$('[data-detail-open]').forEach(b=>b.addEventListener('click',()=>openPdf(decodeURIComponent(b.dataset.detailOpen))));const up=$('[data-detail-upload]');if(up)up.addEventListener('click',()=>preparePdfModal(m));$$('[data-delete-pdf]').forEach(b=>b.addEventListener('click',()=>deleteMarchFile(id,b.dataset.deletePdf)));const sa=$('[data-save-access]');if(sa)sa.addEventListener('click',()=>saveMarchAccess(id));const dm=$('[data-delete-march]');if(dm)dm.addEventListener('click',()=>deleteMarch(id));openModal('marchDetailModal')}
@@ -1132,7 +1150,74 @@ body.summer .event-time-tab.active{background:rgba(211,170,74,.18)}
     $('#pdfForm').addEventListener('submit',async e=>{e.preventDefault();if(!isAdmin())return;const btn=e.submitter;btn.disabled=true;try{if(!pdfPendingFiles.length)throw new Error('Añade al menos un PDF');const marchId=$('#pdfMarchId').value;for(const f of pdfPendingFiles){if(f.size>50*1024*1024)throw new Error(`${f.name} supera 50 MB`)}const rows=pdfPendingFiles.map((file,i)=>({file,instrument:$(`[data-pdf-instrument="${i}"]`).value,voice:$(`[data-pdf-voice="${i}"]`).value}));let done=0;for(const row of rows){const file=row.file;$('#pdfProgress').textContent=`Subiendo ${done+1} de ${rows.length}: ${file.name}`;const safe=file.name.replace(/[^a-zA-Z0-9._-]/g,'_');const path=`${marchId}/${Date.now()}-${done}-${safe}`;const {error:up}=await sb.storage.from('march-pdfs').upload(path,file,{contentType:'application/pdf'});if(up)throw up;const {error:db}=await sb.from('march_files').insert({march_id:marchId,instrument:row.instrument,voice:row.voice,file_name:file.name,storage_path:path,uploaded_by:me.id});if(db){await sb.storage.from('march-pdfs').remove([path]);throw db}done++;}closeModal('pdfModal');pdfPendingFiles=[];await loadMarches();renderMarches();toast(`${done} PDF${done===1?'':'s'} subido${done===1?'':'s'}`)}catch(err){toast(err.message||String(err))}finally{btn.disabled=false;$('#pdfProgress').textContent=''}});
     async function openPdf(path){const {data,error}=await sb.storage.from('march-pdfs').createSignedUrl(path,300);if(error)return toast(error.message);window.open(data.signedUrl,'_blank','noopener')}
 
-    sb.auth.onAuthStateChange((_event,newSession)=>{if((newSession?.user?.id||null)!==(session?.user?.id||null)){session=newSession;setTimeout(boot,0)}});
+    const PASSWORD_REDIRECT='https://edmundomartin.github.io/banda-dolores-/?recuperar=1';
+    let passwordMode=null;
+    const passwordFeedback=msg=>{$('#passwordFeedback').textContent=msg};
+    function showPassword(mode){
+      passwordMode=mode;
+      $('#forgotPasswordForm').reset();$('#newPasswordForm').reset();
+      $('#passwordNonceBox').classList.add('hidden');
+      $('#forgotPasswordForm').classList.toggle('hidden',mode!=='forgot');
+      $('#newPasswordForm').classList.toggle('hidden',mode==='forgot');
+      $('#passwordTitle').textContent=mode==='change'?'Cambiar contraseña':'Recuperar contraseña';
+      if(mode==='forgot')$('#recoveryEmail').value=$('#loginEmail').value.trim();
+      passwordFeedback(mode==='recovery'?'Elige una contraseña nueva para tu cuenta.':'');
+      openModal('passwordModal');
+    }
+    $('#forgotPasswordBtn').onclick=()=>showPassword('forgot');
+    $('#changePasswordBtn').onclick=()=>showPassword('change');
+    $('#forgotPasswordForm').onsubmit=async e=>{
+      e.preventDefault();const button=e.submitter;button.disabled=true;
+      try{
+        const {error}=await sb.auth.resetPasswordForEmail($('#recoveryEmail').value.trim(),{redirectTo:PASSWORD_REDIRECT});
+        if(error && !['user_not_found','email_address_not_authorized'].includes(error.code))
+          passwordFeedback('No se pudo solicitar el enlace ahora. Inténtalo más tarde o avisa a Dirección.');
+        else passwordFeedback('Si el correo está registrado y puede recibir el enlace, revisa la bandeja de entrada y el correo no deseado.');
+      }catch{passwordFeedback('No se pudo conectar. Inténtalo de nuevo.')}finally{button.disabled=false}
+    };
+    $('#passwordNonceSend').onclick=async e=>{
+      const button=e.currentTarget;button.disabled=true;
+      try{const {error}=await sb.auth.reauthenticate();passwordFeedback(error?'No se pudo enviar el código. Inténtalo más tarde.':'Revisa tu correo e introduce el código.')}
+      catch{passwordFeedback('No se pudo conectar.')}finally{button.disabled=false}
+    };
+    $('#newPasswordForm').onsubmit=async e=>{
+      e.preventDefault();
+      if(passwordMode!=='change'&&passwordMode!=='recovery')return;
+      const password=$('#newPassword').value,nonce=$('#passwordNonce').value.trim();
+      if(password!==$('#confirmPassword').value)return passwordFeedback('Las contraseñas no coinciden.');
+      if(password.length<8)return passwordFeedback('Usa al menos 8 caracteres.');
+      const button=e.submitter;button.disabled=true;
+      try{
+        const {data:{user},error:sessionError}=await sb.auth.getUser();
+        if(sessionError||!user){passwordFeedback('La sesión caducó. Vuelve a entrar o pide otro enlace.');return}
+        const {error}=await sb.auth.updateUser(nonce?{password,nonce}:{password});
+        if(error){
+          if(error.code==='reauthentication_needed'||error.code==='reauthentication_not_valid'){
+            $('#passwordNonceBox').classList.remove('hidden');passwordFeedback('Por seguridad, confirma el cambio con un código enviado a tu correo.');
+          }else if(error.code==='same_password'){passwordFeedback('Elige una contraseña distinta de la anterior.')}
+          else if(error.code==='weak_password'){passwordFeedback('Elige una contraseña más fuerte.');}
+          else passwordFeedback('No se pudo guardar la contraseña. Si el enlace caducó, pide otro.');
+          return;
+        }
+        $('#newPasswordForm').reset();passwordMode=null;closeModal('passwordModal');toast('Contraseña actualizada');
+        const url=new URL(location.href);if(url.searchParams.has('recuperar')){url.searchParams.delete('recuperar');history.replaceState(null,'',url.pathname+url.search);}
+      }catch{passwordFeedback('No se pudo conectar. Inténtalo de nuevo.')}finally{button.disabled=false}
+    };
+    $('#adminRecoveryBtn').onclick=async e=>{
+      if(!isOwner())return;
+      const target=members.find(x=>x.id===$('#memberAdminId').value);
+      if(!target||target.id===me.id||['owner','admin'].includes(target.role))return;
+      if(!confirm('¿Enviar a '+target.full_name+' un enlace de recuperación al correo de su cuenta?'))return;
+      const button=e.currentTarget;button.disabled=true;
+      try{
+        const {data,error}=await sb.functions.invoke('owner-password-recovery',{body:{userId:target.id}});
+        toast(!error&&data?.ok?'Solicitud de recuperación enviada al correo de su cuenta.':'No se pudo solicitar el enlace. Comprueba el servicio de correo de la app.');
+      }catch{toast('No se pudo conectar.')}finally{button.disabled=false}
+    };
+    sb.auth.onAuthStateChange((event,newSession)=>{
+      if(event==='PASSWORD_RECOVERY'&&newSession?.user){session=newSession;setTimeout(()=>showPassword('recovery'),0);return}
+      if((newSession?.user?.id||null)!==(session?.user?.id||null)){session=newSession;setTimeout(boot,0)}
+    });
     boot();
     // An update must not reload the page while someone is signing in.
     if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js?v=122',{updateViaCache:'none'}).catch(()=>{});
