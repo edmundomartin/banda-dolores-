@@ -620,7 +620,7 @@ body.summer .event-time-tab.active{background:rgba(211,170,74,.18)}
       <div class="section-title"><h2>Insignias</h2><span class="pill">Beta</span></div><div id="badges" class="badge-grid"></div>
       <div class="admin-only"><div class="section-title"><h2>Dirección</h2></div><div class="card"><h3>Permisos</h3><p class="muted">Los administradores pueden gestionar eventos, asistencia, grupos, temporadas y marchas. Solo el Administrador Principal puede nombrar o retirar administradores.</p><div class="actions"><button class="btn small" id="seasonsBtn">Gestionar temporadas</button></div></div></div>
       <div class="danger-zone card"><h3>Cuenta</h3><button id="logoutBtn" class="btn ghost">Cerrar sesión</button></div>
-      <div class="version">v1.5.23 · Lista completa · PWA estable</div>
+      <div class="version">v1.5.24 · Votos completos · PWA estable</div>
     </div></section>
 
     <nav class="tabs" aria-label="Navegación principal"><button class="tab active" data-target="inicio"><span>⌂</span><span>Inicio</span></button><button class="tab" data-target="musicos"><span>♬</span><span>Músicos</span></button><button class="tab" data-target="eventos"><span>◫</span><span>Eventos</span></button><button class="tab" data-target="marchas"><span>♫</span><span>Marchas</span></button><button class="tab admin-tab" data-target="direccion"><span>⚙</span><span>Dirección</span></button><button class="tab" data-target="perfil"><span>●</span><span>Perfil</span></button></nav>
@@ -806,7 +806,7 @@ body.summer .event-time-tab.active{background:rgba(211,170,74,.18)}
     const SUPABASE_KEY='sb_publishable_4F03BfJ58jAgnxJL5FDd3w_uWSOBaSf';
     const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     const INSTRUMENTS=['Trompeta','Corneta','Trombón','Bombardino','Tambor','Caja','Bombo','Platillos','Bandera','Auxiliar','Hermana Mayor','Utillero','Otro'];
-    const BUILD_ID='2026-09-13-v1.5.23-lista-completa';
+    const BUILD_ID='2026-12-17-v1.5.24-votos-completos';
     const VOICES=['1ª voz','2ª voz','3ª voz','Única / no aplica'];
     const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
     let session=null,me=null,members=[],events=[],myResponses={},allResponses=[],eventInvitees={},eventExclusions={},marches=[],marchFiles={},marchAccess={},marchVideos={},marchVideoAccess={},badges=[],myBadges=[],allUserBadges=[],featuredBadges={},seasons=[],activeSeason=null,commitmentLevels={},attendanceRanking={},adminAttendanceStats={},inventoryItems=[],lineupBoards=[],currentLineupBoard=null,currentLineup=[];
@@ -852,7 +852,44 @@ body.summer .event-time-tab.active{background:rgba(211,170,74,.18)}
     function attendanceSort(a,b){const ra=attendanceRanking[a.id]??Number.MAX_SAFE_INTEGER,rb=attendanceRanking[b.id]??Number.MAX_SAFE_INTEGER;if(ra!==rb)return ra-rb;return (a.full_name||'').localeCompare(b.full_name||'','es',{sensitivity:'base'})}
 
     async function loadCommitmentLevels(){const {data,error}=await sb.rpc('public_commitment_levels');if(error){console.warn('Compromiso:',error.message);commitmentLevels={};return}commitmentLevels={};(data||[]).forEach(x=>commitmentLevels[x.user_id]=x.commitment_level)}
-    async function loadEvents(){let q=sb.from('events').select('*').order('event_date',{ascending:true});if(activeSeason)q=q.eq('season_id',activeSeason.id);const {data,error}=await q;if(error)throw error;events=data||[];const [{data:r,error:re},{data:inv,error:ie},{data:exc,error:xe}]=await Promise.all([sb.from('event_responses').select('*'),sb.from('event_invitees').select('event_id,user_id'),sb.from('event_exclusions').select('event_id,user_id')]);if(re)throw re;if(ie)throw ie;if(xe)throw xe;allResponses=r||[];myResponses={};allResponses.filter(x=>x.user_id===me.id).forEach(x=>myResponses[x.event_id]=x.response);eventInvitees={};(inv||[]).forEach(x=>(eventInvitees[x.event_id]||(eventInvitees[x.event_id]=[])).push(x.user_id));eventExclusions={};(exc||[]).forEach(x=>(eventExclusions[x.event_id]||(eventExclusions[x.event_id]=[])).push(x.user_id))}
+    async function loadEventResponses(){
+      // PostgREST cuts off unpaginated queries. Order by the complete unique key
+      // so reopening the app can recover votes beyond the first batch.
+      const pageSize=500;
+      const responses=[];
+      for(let offset=0;;offset+=pageSize){
+        const {data,error}=await sb.from('event_responses')
+          .select('event_id,user_id,response,responded_at')
+          .order('event_id',{ascending:true})
+          .order('user_id',{ascending:true})
+          .range(offset,offset+pageSize-1);
+        if(error)throw error;
+        const batch=data||[];
+        responses.push(...batch);
+        if(batch.length<pageSize)return responses;
+      }
+    }
+    async function loadEvents(){
+      let q=sb.from('events').select('*').order('event_date',{ascending:true});
+      if(activeSeason)q=q.eq('season_id',activeSeason.id);
+      const {data,error}=await q;
+      if(error)throw error;
+      const [responses,{data:inv,error:ie},{data:exc,error:xe}]=await Promise.all([
+        loadEventResponses(),
+        sb.from('event_invitees').select('event_id,user_id'),
+        sb.from('event_exclusions').select('event_id,user_id')
+      ]);
+      if(ie)throw ie;
+      if(xe)throw xe;
+      events=data||[];
+      allResponses=responses;
+      myResponses={};
+      allResponses.filter(x=>x.user_id===me.id).forEach(x=>myResponses[x.event_id]=x.response);
+      eventInvitees={};
+      (inv||[]).forEach(x=>(eventInvitees[x.event_id]||(eventInvitees[x.event_id]=[])).push(x.user_id));
+      eventExclusions={};
+      (exc||[]).forEach(x=>(eventExclusions[x.event_id]||(eventExclusions[x.event_id]=[])).push(x.user_id));
+    }
     async function loadMarches(){const {data,error}=await sb.from('marches').select('*').order('title');if(error)throw error;marches=data||[];const [{data:f,error:fe},{data:v,error:ve}]=await Promise.all([sb.from('march_files').select('*').order('created_at'),sb.from('march_videos').select('*').order('created_at')]);if(fe)throw fe;if(ve)throw ve;marchFiles={};(f||[]).forEach(x=>(marchFiles[x.march_id]??=[]).push(x));marchVideos={};(v||[]).forEach(x=>(marchVideos[x.march_id]??=[]).push(x));marchAccess={};marchVideoAccess={};if(isAdmin()){const [{data:a,error:ae},{data:va,error:vae}]=await Promise.all([sb.from('march_access').select('march_id,user_id'),sb.from('march_video_access').select('video_id,user_id')]);if(ae)throw ae;if(vae)throw vae;(a||[]).forEach(x=>(marchAccess[x.march_id]??=[]).push(x.user_id));(va||[]).forEach(x=>(marchVideoAccess[x.video_id]??=[]).push(x.user_id))}}
     async function loadInventory(){if(!isAdmin()){inventoryItems=[];return}const {data,error}=await sb.from('inventory_items').select('*').order('instrument_type').order('internal_code');if(error)throw error;inventoryItems=data||[]}
     async function loadBadges(){const {data,error}=await sb.from('badges').select('*').order('family',{ascending:true}).order('threshold',{ascending:true}).order('name',{ascending:true});if(error)throw error;badges=data||[];const {data:u,error:ue}=await sb.from('user_badges').select('user_id,badge_id,awarded_at,awarded_by');if(ue)throw ue;allUserBadges=u||[];myBadges=allUserBadges.filter(x=>x.user_id===me.id)}
