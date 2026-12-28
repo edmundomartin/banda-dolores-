@@ -12,11 +12,11 @@ const CORE = [
 ].map(path => new URL(path, self.registration.scope).href);
 
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE)));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE)).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', event => {
-  event.waitUntil(caches.delete('banda-dolores-stable-pwa-v1').catch(() => {}));
+  event.waitUntil(caches.delete('banda-dolores-stable-pwa-v1').catch(() => {}).then(() => self.clients.claim()));
 });
 
 self.addEventListener('fetch', event => {
@@ -44,5 +44,36 @@ self.addEventListener('fetch', event => {
       if (cached) return cached;
       throw error;
     }
+  })());
+});
+
+const PUSH_DEVICE_CACHE = 'dolorosa-admin-vote-push-device-v1';
+const PUSH_DEVICE_MARKER = new URL('./__admin-vote-push-device__', self.registration.scope).href;
+
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    let payload;
+    try { payload = event.data?.json(); } catch { return; }
+    if (!payload || typeof payload.recipient !== 'string' || typeof payload.title !== 'string' || typeof payload.body !== 'string') return;
+    // Refuse to display vote details on a signed-out or differently signed-in device.
+    const marker = await (await caches.open(PUSH_DEVICE_CACHE)).match(PUSH_DEVICE_MARKER);
+    if (!marker || await marker.text() !== payload.recipient) return;
+    await self.registration.showNotification(payload.title.slice(0, 200), {
+      body: payload.body.slice(0, 300),
+      icon: new URL('./icon-192.png', self.registration.scope).href,
+      badge: new URL('./icon-192.png', self.registration.scope).href,
+      tag: typeof payload.tag === 'string' ? payload.tag.slice(0, 100) : undefined,
+      data: { url: HOME.href }
+    });
+  })());
+});
+
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil((async () => {
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const target = windows.find(client => client.url.startsWith(HOME.href));
+    if (target) { await target.focus(); return; }
+    await self.clients.openWindow(HOME.href);
   })());
 });
